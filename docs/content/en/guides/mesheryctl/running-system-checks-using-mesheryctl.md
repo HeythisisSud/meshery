@@ -63,6 +63,12 @@ context's platform for this run. See the
 [doctor reference]({{< ref "reference/mesheryctl/system/doctor.md" >}})
 for the checks and verdict.
 
+Use `--output-format json` (or `yaml`) to print the result as a machine-readable
+document on stdout, for example `mesheryctl system doctor -o json`. The exit
+status is still non-zero when issues are found.
+
+If doctor cannot start the checks at all (for example an unsupported platform), it prints a normal error and writes no JSON or YAML document to stdout.
+
 ## Check one part of a deployment
 
 Each of these flags runs only its own check:
@@ -72,6 +78,12 @@ Each of these flags runs only its own check:
 | Every registered Meshery Adapter | `mesheryctl system check --adapters` (or `--components`) |
 | One Meshery Adapter | `mesheryctl system check --adapter meshery-istio`, or include the port: `--adapter meshery-istio:10000` |
 | Meshery Operator, MeshSync, and Meshery Broker (Kubernetes only) | `mesheryctl system check --operator` |
+
+When an adapter is not running or is not reachable, `--adapter`, `--adapters`, and `--components` exit with a non-zero status and error `mesheryctl-1284`, so a script or CI job can stop on the failure:
+
+```bash
+mesheryctl system check --adapters || exit 1
+```
 
 For each component in the `meshery` namespace, one non-terminating pod in
 the `Running` phase with `Ready=True` is enough. The check ignores

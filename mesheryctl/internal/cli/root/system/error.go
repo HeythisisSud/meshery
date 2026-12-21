@@ -88,6 +88,7 @@ const (
 	ErrSignupTerminalRequiredCode         = "mesheryctl-1275"
 	ErrSignupUnexpectedResponseCode       = "mesheryctl-1276"
 	ErrPrerequisitesNotMetCode            = "mesheryctl-1279"
+	ErrAdapterChecksFailedCode            = "mesheryctl-1291"
 	ErrOperatorPodsMissingCode            = "mesheryctl-1280"
 	ErrOperatorPodsUnreadyCode            = "mesheryctl-1281"
 )
@@ -97,6 +98,7 @@ var (
 	errArgMsg             = "only one argument must be provided"
 	contextCreateUsageMsg = `Usage: mesheryctl system context create [context-name]`
 	contextDeleteUsageMsg = `Usage: mesheryctl system context delete [context name]`
+	contextSwitchUsageMsg = "Usage: mesheryctl system context switch [context-name]\nRun 'mesheryctl system context switch --help' to see detailed help message"
 	contextdocs           = "See https://docs.meshery.io/reference/mesheryctl/system/context for usage details."
 	contextDir            = "See that you have a correct context in your  meshconfig at `$HOME/.meshery/config.yaml`."
 )
@@ -188,16 +190,20 @@ func ErrResetMeshconfig(err error) error {
 		[]string{"Verify Meshery server config file is reset to default settings by executing `mesheryctl system context view`" + FormatErrorReference()})
 }
 
+// MeshKit joins the strings of a field with ".", and the error reference exports
+// only string literals. So keep the fixed text as a literal and give a value its
+// own sentence. The value string starts with a space on purpose: the join
+// adds the period, but not the space after it.
 func ErrApplyManifest(err error, deleteStatus, updateStatus bool) error {
-	return errors.New(ErrApplyManifestCode, errors.Alert, []string{"Error applying manifest with update: ", strconv.FormatBool(updateStatus), " and delete: ", strconv.FormatBool(deleteStatus)}, []string{err.Error()}, []string{}, []string{})
+	return errors.New(ErrApplyManifestCode, errors.Alert, []string{"Error applying manifest", fmt.Sprintf(" Update: %t, delete: %t", updateStatus, deleteStatus)}, []string{err.Error()}, []string{}, []string{})
 }
 
 func ErrApplyOperatorManifest(err error, deleteStatus, updateStatus bool) error {
-	return errors.New(ErrApplyOperatorManifestCode, errors.Alert, []string{"Error applying operator manifests with update: ", strconv.FormatBool(updateStatus), " and delete: ", strconv.FormatBool(deleteStatus)}, []string{err.Error()}, []string{}, []string{})
+	return errors.New(ErrApplyOperatorManifestCode, errors.Alert, []string{"Error applying operator manifests", fmt.Sprintf(" Update: %t, delete: %t", updateStatus, deleteStatus)}, []string{err.Error()}, []string{}, []string{})
 }
 
 func ErrCreateDir(err error, obj string) error {
-	return errors.New(ErrCreateDirCode, errors.Alert, []string{"Error creating directory ", obj}, []string{err.Error()}, []string{}, []string{})
+	return errors.New(ErrCreateDirCode, errors.Alert, []string{"Error creating directory", fmt.Sprintf(" Path: %s", obj)}, []string{err.Error()}, []string{}, []string{})
 }
 
 func ErrSystemAzureCliNotFound(err error) error {
@@ -212,7 +218,7 @@ func ErrUnmarshalDockerCompose(err error, obj string) error {
 	return errors.New(
 		ErrUnmarshalDockerComposeCode,
 		errors.Alert,
-		[]string{"Error processing JSON response from Meshery Server", obj},
+		[]string{"Error processing JSON response from Meshery Server", fmt.Sprintf(" File: %s", obj)},
 		[]string{err.Error()},
 		[]string{"Either the JSON response is invalid or the Response is distorted"},
 		[]string{"Ensure Meshery Server is running and you have a strong network connection"})
@@ -236,14 +242,33 @@ func ErrPrerequisitesNotMet(failed int) error {
 	return e
 }
 
+// ErrAdapterChecksFailed is returned by `mesheryctl system check` when
+// --adapter, --adapters or --components found an adapter that is not
+// running or not reachable.
+func ErrAdapterChecksFailed(failed int) error {
+	e := errors.New(
+		ErrAdapterChecksFailedCode,
+		errors.Alert,
+		[]string{"One or more Meshery adapter checks failed"},
+		[]string{"A configured Meshery adapter is not running or is not reachable"},
+		[]string{"The adapter is not deployed, has stopped, or Meshery Server cannot reach it."},
+		[]string{"Fix the checks marked `!!` in the output above, then run `mesheryctl system check` again."},
+	)
+	// Instance text is appended after New returns: errorutil extracts only
+	// string literals from the description lists. MeshKit joins the entries
+	// with ".", so the appended text starts with a space.
+	e.LongDescription = append(e.LongDescription, fmt.Sprintf(" Failed checks: %d.", failed))
+	return e
+}
+
 func ErrUnsupportedPlatform(platform string, config string) error {
 	return errors.New(
 		ErrUnsupportedPlatformCode,
 		errors.Alert,
 		[]string{"Unsupported platform"},
 		[]string{"The provided platform is not supported."},
-		[]string{"The platform ", platform, " is not supported for the deployment of Meshery. "},
-		[]string{"Supported platforms are:\n\n- docker\n- kubernetes\n\n Verify this setting in your meshconfig at ", config, " or verify by executing `mesheryctl system context view`"})
+		[]string{"The platform is not supported for the deployment of Meshery", fmt.Sprintf(" Platform: %s", platform)},
+		[]string{"Supported platforms are:\n\n- docker\n- kubernetes\n\nVerify this setting in your meshconfig or by running `mesheryctl system context view`", fmt.Sprintf(" Meshconfig: %s", config)})
 }
 
 func ErrRetrievingCurrentContext(err error) error {
@@ -314,7 +339,7 @@ func ErrCreatingDockerClient(err error) error {
 		ErrCreatingDockerClientCode,
 		errors.Critical,
 		[]string{"Failed to create Docker client"},
-		[]string{"Error occurred while creating Docker client from config file", err.Error()},
+		[]string{"Error occurred while creating Docker client from config file", fmt.Sprintf(" Cause: %v", err)},
 		[]string{"Missing or invalid docker config"},
 		[]string{"Please check the Docker config file for any errors or missing information. Make sure it is correctly formatted and contains all the required fields."})
 }
